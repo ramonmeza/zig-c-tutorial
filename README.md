@@ -37,6 +37,8 @@ Steps:
   uninstall                    Remove build artifacts from prefix path
   c_app                        Run a C application built with Zig's build system.
   zig_app                      Run a Zig application linked to C source code.
+  c_app_with_static_lib        Run a C app linked to a c static lib all built with zig build. 
+  c_app_with_shared_lib        Run a C app linked to a c dynamic lib all built with zig build.  
   zmath_static                 Create a static library from C source code.
   zmath_shared                 Create a shared library from C source code.
   zig_app_shared               Run a Zig application that is linked to a shared library.
@@ -205,16 +207,16 @@ const std = @import("std");
 const zmath = @cImport(@cInclude("zmath.h"));
 
 pub fn main() !void {
-    const stdio = std.io.getStdOut().writer();
+    const stdio = std.fs.File.stdout.writerStreaming(.{});
 
     const a = 10;
     const b = 5;
 
     const resultAdd = zmath.add(a, b);
-    try stdio.print("{} + {} = {}\n", .{ a, b, resultAdd });
+    try stdio.interface.print("{} + {} = {}\n", .{ a, b, resultAdd });
 
     const resultSub = zmath.sub(a, b);
-    try stdio.print("{} - {} = {}\n", .{ a, b, resultSub });
+    try stdio.interface.print("{} - {} = {}\n", .{ a, b, resultSub });
 }
 ```
 
@@ -281,10 +283,12 @@ pub fn build(b: *std.Build) *std.Build.Step.Compile {
 
     lib.addIncludePath(b.path("include"));
     lib.addCSourceFiles(.{ .files = &[_][]const u8{"src/zmath.c"} });
-
+	
     lib.linkLibC();
 
     b.installArtifact(lib);
+    // return the lib to the caller so it can be passed in to the fn that builds apps
+    return lib;
 }
 ```
 
@@ -354,16 +358,16 @@ const std = @import("std");
 const zmath = @import("zmath.zig");
 
 pub fn main() !void {
-    const stdio = std.io.getStdOut().writer();
+    const stdio = std.fs.File.stdout.writerStreaming(.{});
 
     const a = 10;
     const b = 5;
 
     const resultAdd = try zmath.add(a, b);
-    try stdio.print("{d} + {d} = {d}\n", .{ a, b, resultAdd });
+    try stdio.interface.print("{d} + {d} = {d}\n", .{ a, b, resultAdd });
 
     const resultSub = try zmath.sub(a, b);
-    try stdio.print("{d} - {d} = {d}\n", .{ a, b, resultSub });
+    try stdio.interface.print("{d} - {d} = {d}\n", .{ a, b, resultSub });
 }
 ```
 
@@ -376,16 +380,18 @@ to link our application to our library.
 ```c
 const std = @import("std");
 
-pub fn build(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+pub fn build(b: *std.Build, 
+	target: std.Build.ResolvedTarget, 
+	optimize: std.builtin.OptimizeMode,
+	lib: *std.Build.Step.Compile) *std.Build.Step.Compile {
     const exe = b.addExecutable(.{
         .name = "zig_app_shared",
         .root_source_file = b.path("src/zig_c_wrapper.zig"),
         .target = target,
         .optimize = optimize,
     });
-
-    exe.addObjectFile(b.path("zig-out/lib/zmath-shared.lib"));
-
+    // this avoids having to name the library file. Libraries are named very differently on Linux, Osx and Windows
+	exe.linkLibrary(lib)
     return exe;
 }
 ```
@@ -452,7 +458,13 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(tests_exe);
 }
 ```
+## Two more pure 'C' examples
+Two additional 'C' examples have been provided to demonstrate how to use `zig build` to
+compile and link a 'C' program to a 'C' static or shared library. They are:
 
+-	`build_c_app_with_shared_lib` which builds an executable `c_app_with_shared_lib`, and
+- 	`build_c_app_with_static_lib` which builds an executable `c_app_with_static_lib`
+ 
 ## Resources
 - https://mtlynch.io/notes/zig-call-c-simple/
 What initially made me want to tackle this subject, this article is a great 
