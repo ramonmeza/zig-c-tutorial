@@ -1,14 +1,13 @@
 const std = @import("std");
 
-pub fn build(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
-    const exe = b.addExecutable(.{
-        .name = "zig_app_static",
+pub fn build(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, lib: *std.Build.Step.Compile) *std.Build.Step.Compile {
+    const exe = b.addExecutable(.{ .name = "zig_app_static", .root_module = b.createModule(.{
         .root_source_file = b.path("src/zig_c_wrapper.zig"),
         .target = target,
         .optimize = optimize,
-    });
+    }) });
 
-    exe.addObjectFile(b.path("zig-out/lib/zmath-static.lib"));
-
+    // exe.addObjectFile(b.path("zig-out/lib/libzmath-static.a"));
+    exe.linkLibrary(lib);
     return exe;
 }
